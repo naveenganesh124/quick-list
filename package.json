@@ -1,0 +1,51 @@
+{
+  "name": "quick-list",
+  "version": "0.0.1",
+  "author": "Ionic Framework",
+  "homepage": "https://ionicframework.com/",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development"
+  },
+  "private": true,
+  "dependencies": {
+    "@angular/common": "~21.2.0",
+    "@angular/compiler": "~21.2.0",
+    "@angular/core": "~21.2.0",
+    "@angular/platform-browser": "~21.2.0",
+    "@capacitor-community/speech-recognition": "^8.0.0",
+    "@capacitor-community/sqlite": "^8.1.1",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/haptics": "^8.0.0",
+    "@capacitor/keyboard": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0",
+    "@fontsource/plus-jakarta-sans": "^5.0.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "~21.2.0",
+    "@angular/cli": "~21.2.0",
+    "@angular/compiler-cli": "~21.2.0",
+    "@capacitor/cli": "^8.0.0",
+    "@types/node": "^26.6.6",
+    "typescript": "~5.9.0"
+  },
+  "description": "Quick List - simple tasks and groceries",
+  "overrides": {
+    "semver": "^7.8.6",
+    "domutils": "^4.1.2",
+    "css-what": "^8.1.0",
+    "tar": "^8.2.3",
+    "minimatch": "^11.0.30",
+    "glob": "^15.0.19",
+    "css-select": "^7.0.0"
+  }
+}
