@@ -32,28 +32,30 @@ jobs:
       - name: Sync into Android project
         run: npx cap sync android
 
-      - name: Check signing secrets
+      - name: Prepare signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error title=Secrets missing::Add repository secrets KEYSTORE_B64 and KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions), then re-run."
-            exit 1
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/quicklist.p12"
+            echo "STORE_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "::notice title=Signing::Using your permanent signing key"
+          else
+            PASS=$(openssl rand -hex 12)
+            echo "::add-mask::$PASS"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/quicklist.p12" -storetype PKCS12 -alias quicklist -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=Quick List Test, O=Naveen, C=IN"
+            echo "STORE_PASS=$PASS" >> "$GITHUB_ENV"
+            echo "::warning title=Temporary key::Secrets not set, so this APK uses a one-off test key. Fine for testing, but it cannot be updated over later builds."
           fi
-
-      - name: Restore signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/quicklist.p12"
 
       - name: Build signed release APK
         working-directory: android
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/quicklist.p12
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ env.STORE_PASS }}
           KEY_ALIAS: quicklist
-          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ env.STORE_PASS }}
         run: |
           set +e
           bash ./gradlew assembleRelease --no-daemon --console=plain > ../gradle.log 2>&1
