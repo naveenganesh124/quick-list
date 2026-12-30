@@ -44,7 +44,16 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: quicklist
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: bash ./gradlew assembleRelease --no-daemon
+        run: |
+          set +e
+          bash ./gradlew assembleRelease --no-daemon --console=plain > ../gradle.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            msg=$(grep -E -A14 "What went wrong|error:|FAILED" ../gradle.log | head -70 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Gradle failed::$msg"
+            tail -60 ../gradle.log
+          fi
+          exit $code
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
