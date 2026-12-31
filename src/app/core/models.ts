@@ -28,6 +28,7 @@ export interface Settings {
   mode: Mode;
   theme: ThemeName;
   reminders: boolean;
+  welcomed: boolean;
 }
 
 export interface Account {
@@ -59,7 +60,7 @@ export function defaultData(): AppData {
     groceries: [],
     usage: { milk: 9, eggs: 7, rice: 6, onion: 6, tomato: 5, bread: 4, banana: 3, curd: 3 },
     qhist: {},
-    settings: { mode: 'auto', theme: 'blue', reminders: true },
+    settings: { mode: 'auto', theme: 'blue', reminders: true, welcomed: false },
     account: { email: '', mobile: '' },
   };
 }

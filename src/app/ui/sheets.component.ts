@@ -11,7 +11,7 @@ const UNITS = ['kg', 'g', 'L', 'pcs', 'dozen'];
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (task(); as t) {
-      <div class="ov" (click)="ui.taskSheet.set(null)" role="presentation">
+      <div class="ov" animate.leave="ov-out" (click)="ui.taskSheet.set(null)" role="presentation">
         <div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-label="Task options">
           <h3>{{ t.t }}</h3>
           <p>{{ when(t) || 'No date' }}</p>
@@ -24,12 +24,13 @@ const UNITS = ['kg', 'g', 'L', 'pcs', 'dozen'];
           <button class="opt" (click)="move(t.id, 1)">Tomorrow</button>
           <button class="opt" (click)="move(t.id, 7)">Next week</button>
           <button class="opt" (click)="move(t.id, null)">No date</button>
+          <button class="opt p" (click)="ui.taskSheet.set(null)">Done</button>
           <button class="opt d" (click)="del(t.id)">Delete task</button>
         </div>
       </div>
     }
     @if (grocery(); as g) {
-      <div class="ov" (click)="closeGrocery(g.id)" role="presentation">
+      <div class="ov" animate.leave="ov-out" (click)="closeGrocery(g.id)" role="presentation">
         <div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-label="Quantity">
           <h3>{{ g.name }}</h3>
           <p>Quantity is optional</p>

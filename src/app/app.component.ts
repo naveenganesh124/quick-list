@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { StateService } from './core/state.service';
@@ -12,13 +12,14 @@ import { SettingsComponent } from './ui/settings.component';
 import { SheetsComponent } from './ui/sheets.component';
 import { ShoppingComponent } from './ui/shopping.component';
 import { TasksViewComponent } from './ui/tasks-view.component';
+import { WelcomeComponent } from './ui/welcome.component';
 
 const RING = 2 * Math.PI * 26;
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [GroceryViewComponent, TasksViewComponent, SettingsComponent, ShoppingComponent, SheetsComponent, IconComponent],
+  imports: [GroceryViewComponent, TasksViewComponent, SettingsComponent, ShoppingComponent, SheetsComponent, IconComponent, WelcomeComponent],
   template: `
     <div class="app">
       <header>
@@ -27,15 +28,17 @@ const RING = 2 * Math.PI * 26;
             <div class="ringw">
               <svg width="66" height="66" viewBox="0 0 66 66" role="img" [attr.aria-label]="ringLabel() + ' bought'">
                 <circle cx="33" cy="33" r="26" fill="none" stroke="var(--ln)" stroke-width="7" />
-                <circle cx="33" cy="33" r="26" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" [attr.stroke-dasharray]="dash()" transform="rotate(-90 33 33)" style="transition: stroke-dasharray 0.5s" />
+                <circle cx="33" cy="33" r="26" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" [attr.stroke-opacity]="counts().got ? 1 : 0" [attr.stroke-dasharray]="dash()" transform="rotate(-90 33 33)" style="transition: stroke-dasharray 0.5s" />
                 <text x="33" y="38" text-anchor="middle" fill="var(--ink)" font-size="15" font-weight="700" font-family="inherit">{{ ringLabel() }}</text>
               </svg>
             </div>
           }
-          <div class="ht">
-            <h1>{{ head().title }}</h1>
-            <p class="sub">{{ head().sub }}</p>
-          </div>
+          @for (k of [head().title]; track k) {
+            <div class="ht">
+              <h1>{{ k }}</h1>
+              <p class="sub">{{ head().sub }}</p>
+            </div>
+          }
           <button class="ava" (click)="ui.settingsOpen.set(true)" aria-label="Settings"><app-icon name="gear" [size]="20" /></button>
         </div>
         @if (!isGroceries()) {
@@ -43,7 +46,7 @@ const RING = 2 * Math.PI * 26;
         }
       </header>
 
-      <main>
+      <main [style.--vx]="dir()">
         @if (isGroceries()) { <app-grocery-view /> } @else { <app-tasks-view /> }
       </main>
 
@@ -67,6 +70,7 @@ const RING = 2 * Math.PI * 26;
         }
         <div class="bar">
           <input
+            #box
             [value]="text()"
             (input)="onInput($event)"
             (keydown.enter)="submit()"
@@ -77,7 +81,7 @@ const RING = 2 * Math.PI * 26;
             [attr.aria-label]="isGroceries() ? 'Add grocery items' : 'Add a task'"
           />
           <button class="act" (click)="act()" [attr.aria-label]="text().trim() ? 'Add' : 'Speak'">
-            <app-icon [name]="text().trim() ? 'enter' : 'mic'" [size]="22" />
+            @for (n of [actIcon()]; track n) { <app-icon [name]="n" [size]="22" /> }
           </button>
         </div>
         <nav class="tabs">
@@ -91,25 +95,26 @@ const RING = 2 * Math.PI * 26;
       </div>
 
       @if (ui.toast(); as t) {
-        <div class="toast" role="status">
+        <div class="toast" animate.leave="toast-out" role="status">
           <span>{{ t.msg }}</span>
           @if (t.action; as a) { <button (click)="runToast(a.run)">{{ a.label }}</button> }
         </div>
       }
       @if (listening()) {
-        <div class="ov listen" role="status" (click)="stopListening()">
+        <div class="ov listen" animate.leave="ov-out" role="status" (click)="stopListening()">
           <div class="lcard" (click)="$event.stopPropagation()">
             <div class="pulse"><app-icon name="mic" [size]="34" /></div>
-            <div class="lhint">{{ heard() ? 'I heard' : 'Listening… speak now' }}</div>
+            <div class="lhint">{{ heard() ? 'Hearing you' : 'Listening… speak now' }}</div>
             <div class="ltext">{{ heard() || (isGroceries() ? 'e.g. milk, 2 kg onion and bread' : 'e.g. call mom tomorrow 5 pm') }}</div>
             <div class="lbtns">
               <button class="btn ghost" (click)="cancelListening()">Cancel</button>
-              <button class="btn" (click)="stopListening()">Done</button>
+              <button class="btn" (click)="stopListening()">Use this</button>
             </div>
           </div>
         </div>
       }
       @if (ui.shoppingOpen()) { <app-shopping /> }
+      @if (state.ready() && !state.settings().welcomed) { <app-welcome /> }
       @if (ui.settingsOpen()) { <app-settings /> }
       <app-sheets />
       @for (p of ui.confetti(); track p.id) {
@@ -129,12 +134,15 @@ export class AppComponent implements OnInit {
   readonly note = signal<string | null>(null);
   readonly listening = signal(false);
   readonly heard = signal('');
+  readonly dir = signal('28px');
+  private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
+  readonly actIcon = computed<'enter' | 'mic'>(() => (this.text().trim() ? 'enter' : 'mic'));
 
   readonly isGroceries = computed(() => this.state.tab() === 'groceries');
   readonly openTasks = computed(() => this.state.tasks().filter((t) => !t.done).length);
   readonly toBuy = computed(() => this.state.groceries().filter((g) => !g.got).length);
 
-  private readonly counts = computed(() => {
+  readonly counts = computed(() => {
     const g = this.state.groceries();
     return { tot: g.length, got: g.filter((x) => x.got).length };
   });
@@ -194,6 +202,22 @@ export class AppComponent implements OnInit {
     if (Capacitor.isNativePlatform()) {
       void App.addListener('backButton', () => this.onBack());
     }
+    this.watchKeyboard();
+  }
+
+  /** Keeps the input bar above the on-screen keyboard, whichever way Android resizes the page. */
+  private watchKeyboard(): void {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const fit = (): void => {
+      root.style.setProperty('--vh', vv.height + 'px');
+      root.classList.toggle('kb', window.innerHeight - vv.height > 120);
+      if (vv.offsetTop) window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', fit);
+    window.addEventListener('resize', fit);
+    fit();
   }
 
   private onBack(): void {
@@ -212,6 +236,8 @@ export class AppComponent implements OnInit {
 
   setTab(t: 'tasks' | 'groceries'): void {
     if (this.state.tab() === t) return;
+    this.dir.set(t === 'groceries' ? '28px' : '-28px');
+    this.ui.hideToast();
     this.state.setTab(t);
     this.text.set('');
     this.note.set(null);
@@ -272,8 +298,17 @@ export class AppComponent implements OnInit {
       });
       if (!this.listening()) return;
       this.listening.set(false);
-      if (result?.trim()) this.submit(result);
-      else this.ui.showToast("Didn't catch that");
+      if (result?.trim()) {
+        // Put the words in the box so they can be checked or fixed, then sent by hand.
+        this.text.set(result.trim());
+        this.note.set(null);
+        setTimeout(() => {
+          const el = this.box()?.nativeElement;
+          if (!el) return;
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+        }, 60);
+      } else this.ui.showToast("Didn't catch that");
     } catch (e) {
       this.listening.set(false);
       this.ui.showToast(e instanceof Error ? e.message : 'Voice input failed', undefined, 3000);

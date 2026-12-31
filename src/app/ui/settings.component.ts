@@ -64,7 +64,10 @@ import { IconComponent } from './icon.component';
         </div>
 
         <div class="grp">About</div>
-        <div class="card"><div class="row2"><span>Quick List</span><span class="sub">Version 1.0</span></div></div>
+        <div class="card">
+          <div class="row2"><span>Quick List</span><span class="sub">Version 1.0</span></div>
+          <button class="btn linkbtn" (click)="replay()">Show the welcome screens again</button>
+        </div>
       </main>
     </div>
   `,
@@ -81,6 +84,11 @@ export class SettingsComponent {
     { key: 'dark', label: 'Dark' },
     { key: 'auto', label: 'Auto' },
   ];
+
+  replay(): void {
+    this.ui.settingsOpen.set(false);
+    this.state.updateSettings({ welcomed: false });
+  }
 
   setMode(mode: Mode): void {
     this.state.updateSettings({ mode });

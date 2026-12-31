@@ -46,7 +46,7 @@ export class VoiceService {
           onPartial?.(last);
         });
         void SpeechRecognition.addListener('listeningState', (d) => {
-          if (d.status === 'stopped') setTimeout(() => finish(), 250);
+          if (d.status === 'stopped') setTimeout(() => finish(), 700);
         });
         SpeechRecognition.start({ language: 'en-IN', maxResults: 1, partialResults: true, popup: false }).catch(() =>
           finish(new VoiceUnavailableError('Could not start the microphone')),
