@@ -58,10 +58,10 @@ jobs:
           KEY_PASSWORD: ${{ env.STORE_PASS }}
         run: |
           set +e
-          bash ./gradlew assembleRelease --no-daemon --console=plain > ../gradle.log 2>&1
+          bash ./gradlew assembleRelease --no-daemon --console=plain --stacktrace > ../gradle.log 2>&1
           code=$?
           if [ $code -ne 0 ]; then
-            msg=$(grep -E -A14 "What went wrong|error:|FAILED" ../gradle.log | head -70 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            msg=$(grep -E -A6 "What went wrong|Caused by|build.gradle|capacitor.build" ../gradle.log | head -45 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=Gradle failed::$msg"
             tail -60 ../gradle.log
           fi
