@@ -59,7 +59,7 @@ interface Group {
             <span class="tx" (click)="startEdit(t)">{{ t.t }}</span>
           }
           @if (!t.done && label(t)) {
-            <span class="tag">{{ isOverdue(t) ? 'Overdue' : label(t) }}</span>
+            <button class="tag" (click)="ui.taskSheet.set(t.id)" aria-label="Change date or time">{{ isOverdue(t) ? 'Overdue' : label(t) }}</button>
           }
         </div>
       </div>

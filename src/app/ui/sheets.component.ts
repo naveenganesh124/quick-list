@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { StateService } from '../core/state.service';
 import { UiService } from '../core/ui.service';
-import { whenLabel } from '../core/parse';
+import { addDays, whenLabel } from '../core/parse';
 
 const UNITS = ['kg', 'g', 'L', 'pcs', 'dozen'];
 
@@ -15,6 +15,11 @@ const UNITS = ['kg', 'g', 'L', 'pcs', 'dozen'];
         <div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-label="Task options">
           <h3>{{ t.t }}</h3>
           <p>{{ when(t) || 'No date' }}</p>
+          <div class="when">
+            <label>Date<input type="date" [value]="t.due" (change)="setDue(t, $any($event.target).value)" /></label>
+            <label>Time<input type="time" [value]="t.time" (change)="setTime(t, $any($event.target).value)" /></label>
+          </div>
+          @if (t.time) { <button class="opt" (click)="setTime(t, '')">Remove time</button> }
           <button class="opt" (click)="move(t.id, 0)">Today</button>
           <button class="opt" (click)="move(t.id, 1)">Tomorrow</button>
           <button class="opt" (click)="move(t.id, 7)">Next week</button>
@@ -74,6 +79,15 @@ export class SheetsComponent {
   move(id: string, offset: number | null): void {
     this.ui.taskSheet.set(null);
     this.state.moveTask(id, offset);
+  }
+
+  setDue(t: { id: string; time: string }, due: string): void {
+    this.state.setWhen(t.id, due, t.time);
+  }
+
+  setTime(t: { id: string; due: string }, time: string): void {
+    // A time with no date means today.
+    this.state.setWhen(t.id, t.due || (time ? addDays(0) : ''), time);
   }
 
   del(id: string): void {

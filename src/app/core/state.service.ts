@@ -157,6 +157,11 @@ export class StateService {
     this.ui.showToast('Moved');
   }
 
+  /** Set an exact date and/or time ('' clears it). */
+  setWhen(id: string, due: string, time: string): void {
+    this.tasks.update((a) => a.map((x) => (x.id === id ? { ...x, due, time } : x)));
+  }
+
   clearDone(): void {
     const n = this.tasks().filter((t) => t.done).length;
     this.tasks.update((a) => a.filter((t) => !t.done));

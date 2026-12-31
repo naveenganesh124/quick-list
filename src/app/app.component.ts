@@ -97,10 +97,16 @@ const RING = 2 * Math.PI * 26;
         </div>
       }
       @if (listening()) {
-        <div class="ov listen" role="status">
-          <div class="pulse"><app-icon name="mic" [size]="40" /></div>
-          Listening…
-          <button class="btn" (click)="listening.set(false)">Cancel</button>
+        <div class="ov listen" role="status" (click)="stopListening()">
+          <div class="lcard" (click)="$event.stopPropagation()">
+            <div class="pulse"><app-icon name="mic" [size]="34" /></div>
+            <div class="lhint">{{ heard() ? 'I heard' : 'Listening… speak now' }}</div>
+            <div class="ltext">{{ heard() || (isGroceries() ? 'e.g. milk, 2 kg onion and bread' : 'e.g. call mom tomorrow 5 pm') }}</div>
+            <div class="lbtns">
+              <button class="btn ghost" (click)="cancelListening()">Cancel</button>
+              <button class="btn" (click)="stopListening()">Done</button>
+            </div>
+          </div>
         </div>
       }
       @if (ui.shoppingOpen()) { <app-shopping /> }
@@ -122,6 +128,7 @@ export class AppComponent implements OnInit {
   readonly text = signal('');
   readonly note = signal<string | null>(null);
   readonly listening = signal(false);
+  readonly heard = signal('');
 
   readonly isGroceries = computed(() => this.state.tab() === 'groceries');
   readonly openTasks = computed(() => this.state.tasks().filter((t) => !t.done).length);
@@ -190,7 +197,7 @@ export class AppComponent implements OnInit {
   }
 
   private onBack(): void {
-    if (this.listening()) this.listening.set(false);
+    if (this.listening()) this.cancelListening();
     else if (this.ui.taskSheet()) this.ui.taskSheet.set(null);
     else if (this.ui.grocerySheet()) this.ui.grocerySheet.set(null);
     else if (this.ui.settingsOpen()) this.ui.settingsOpen.set(false);
@@ -257,17 +264,32 @@ export class AppComponent implements OnInit {
   }
 
   async speak(): Promise<void> {
+    this.heard.set('');
     this.listening.set(true);
     try {
-      const heard = await this.voice.listen(this.isGroceries() ? 'Say what to buy' : 'Say your task');
+      const result = await this.voice.listen(this.isGroceries() ? 'Say what to buy' : 'Say your task', (t) => {
+        if (this.listening()) this.heard.set(t);
+      });
       if (!this.listening()) return;
       this.listening.set(false);
-      if (heard?.trim()) this.submit(heard);
+      if (result?.trim()) this.submit(result);
       else this.ui.showToast("Didn't catch that");
     } catch (e) {
       this.listening.set(false);
       this.ui.showToast(e instanceof Error ? e.message : 'Voice input failed', undefined, 3000);
     }
+  }
+
+  /** Done: stop listening and use what was heard. */
+  stopListening(): void {
+    this.voice.stopNow();
+  }
+
+  /** Cancel: stop listening and throw away what was heard. */
+  cancelListening(): void {
+    this.listening.set(false);
+    this.heard.set('');
+    this.voice.stopNow();
   }
 
   runToast(fn: () => void): void {

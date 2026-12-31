@@ -38,9 +38,9 @@ export function parseTask(raw: string): ParsedTask {
   if (/\b(today|tonight)\b/.test(low)) {
     due = addDays(0);
     cut(/\b(today|tonight)\b/i);
-  } else if (/\b(tomorrow|tmrw)\b/.test(low)) {
+  } else if (/\b(tom+or+ow|tmrw|tmr)\b/.test(low)) {
     due = addDays(1);
-    cut(/\b(tomorrow|tmrw)\b/i);
+    cut(/\b(tom+or+ow|tmrw|tmr)\b/i);
   } else if ((m = low.match(/\bin (\d+) days?\b/))) {
     due = addDays(+m[1]);
     cut(/\bin \d+ days?\b/i);
@@ -57,6 +57,11 @@ export function parseTask(raw: string): ParsedTask {
       due = addDays(diff);
       cut(new RegExp('\\b(on\\s+|next\\s+)?' + mm[1] + '[a-z]*\\b', 'i'));
     }
+  }
+  if (time && !due) {
+    const now = new Date();
+    const [h, mi] = time.split(':').map(Number);
+    due = addDays(h * 60 + mi > now.getHours() * 60 + now.getMinutes() ? 0 : 1);
   }
   let t = s.replace(/\b(at|on|by)\s*$/i, '').replace(/\s+/g, ' ').trim();
   if (!t) t = raw.trim();
@@ -150,7 +155,7 @@ export function isGroceryLike(raw: string): boolean {
     .filter((x) => x && !skip.includes(x) && !/^\d/.test(x) && !UNITS[x]);
   if (!words.length || words.length > 6) return false;
   if (words.some((x) => TASK_VERBS.includes(x))) return false;
-  if (/\b(today|tomorrow|tonight|next week|am|pm)\b/i.test(raw)) return false;
+  if (/\b(today|tomorrow|tonight|next week|am|pm|tom+or+ow|tmrw)\b/i.test(raw)) return false;
   return words.every(isKnownGrocery);
 }
 
