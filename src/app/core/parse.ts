@@ -19,8 +19,84 @@ export interface ParsedTask {
   time: string;
 }
 
+
+// ---------- typo / short-form tolerance ----------
+/** Edit distance where swapping two neighbouring letters counts as one mistake. */
+function distance(a: string, b: string): number {
+  const d: number[][] = [];
+  for (let i = 0; i <= a.length; i++) {
+    d[i] = [i];
+    for (let j = 1; j <= b.length; j++) d[i][j] = i === 0 ? j : 0;
+  }
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** Closest vocabulary word, allowing 1 mistake (5-7 letters) or 2 (8+ letters). Shorter words must match exactly. */
+function closest(word: string, vocab: readonly string[]): string | null {
+  if (word.length < 5) return null;
+  const limit = word.length >= 8 ? 2 : 1;
+  let best: string | null = null;
+  let bestD = limit + 1;
+  for (const v of vocab) {
+    if (Math.abs(v.length - word.length) > limit) continue;
+    const dd = distance(word, v);
+    if (dd < bestD) {
+      bestD = dd;
+      best = v;
+    } else if (dd === bestD) best = null; // tie: do not guess
+  }
+  return bestD <= limit ? best : null;
+}
+
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DATE_VOCAB = ['tomorrow', 'yesterday', 'today', 'tonight', ...DAY_NAMES];
+const DATE_ALIAS: Record<string, string> = {
+  tmrw: 'tomorrow', tmr: 'tomorrow', tmrow: 'tomorrow', tomrw: 'tomorrow', tomo: 'tomorrow', tom0: 'tomorrow', '2moro': 'tomorrow', '2morrow': 'tomorrow', '2mrw': 'tomorrow', tomm: 'tomorrow',
+  yest: 'yesterday', yday: 'yesterday', ystday: 'yesterday', ystrday: 'yesterday', yestrday: 'yesterday', ytd: 'yesterday',
+  tdy: 'today', '2day': 'today', '2dy': 'today',
+  tonite: 'tonight', tonit: 'tonight', '2nite': 'tonight', '2night': 'tonight',
+  nxt: 'next', wk: 'week', wks: 'weeks', nxtwk: 'next week',
+  mon: 'monday', tue: 'tuesday', tues: 'tuesday', wed: 'wednesday', weds: 'wednesday', thu: 'thursday', thur: 'thursday', thurs: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday',
+  noon: '12 pm', midnight: '12 am', 'p.m.': 'pm', 'a.m.': 'am', 'p.m': 'pm', 'a.m': 'am',
+};
+// Short day names that are also ordinary words ("sat", "sun", "wed", "mon") only count after on / next / this / by / every.
+const SHORT_DAYS = new Set(['mon', 'wed', 'sat', 'sun']);
+
+/** Rewrites short forms and misspellings of date and time words to the exact word. */
+export function normalizeDateWords(raw: string): string {
+  const tokens = raw.split(/(\s+)/);
+  const words = tokens.map((t) => t.toLowerCase().replace(/[.,!?;]+$/, ''));
+  for (let i = 0; i < tokens.length; i += 2) {
+    const w = words[i];
+    if (!w) continue;
+    const prev = i >= 2 ? words[i - 2] : '';
+    const next = i + 2 < tokens.length ? words[i + 2] : '';
+    let rep: string | undefined;
+    if (w === 'tom') {
+      // A capital "Tom" is a person; a lowercase "tom" before a time means tomorrow.
+      if (tokens[i].startsWith('T') === false && (/^\d/.test(next) || /^(at|in|by)$/.test(next))) rep = /^(in)$/.test(next) ? undefined : 'tomorrow'; // "tom 5 pm", "tom at 5"
+    } else if (SHORT_DAYS.has(w)) {
+      if (/^(on|next|this|by|every|coming)$/.test(prev)) rep = DATE_ALIAS[w];
+    } else if (DATE_ALIAS[w]) {
+      rep = DATE_ALIAS[w];
+    } else if (!DATE_VOCAB.includes(w)) {
+      rep = closest(w, DATE_VOCAB) ?? undefined;
+    }
+    if (rep) tokens[i] = rep + (t0(tokens[i]).trail);
+  }
+  return tokens.join('').replace(/\bnext wk\b/gi, 'next week').replace(/\bday after tomorrow\b/gi, 'in 2 days').replace(/\bdat\b/gi, 'in 2 days');
+}
+const t0 = (t: string): { trail: string } => ({ trail: (t.match(/[.,!?;]+$/) ?? [''])[0] });
+
 export function parseTask(raw: string): ParsedTask {
-  let s = ' ' + raw.trim() + ' ';
+  let s = ' ' + normalizeDateWords(raw.trim()) + ' ';
   let low = s.toLowerCase();
   let due = '';
   let time = '';
@@ -35,12 +111,19 @@ export function parseTask(raw: string): ParsedTask {
     time = String(h).padStart(2, '0') + ':' + (m[2] || '00');
     cut(/\b(at\s+)?\d{1,2}(:\d{2})?\s*(am|pm)\b/i);
   }
-  if (/\b(today|tonight)\b/.test(low)) {
+  if (!time && (m = low.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/))) {
+    time = String(+m[1]).padStart(2, '0') + ':' + m[2];
+    cut(/\b(at\s+)?([01]?\d|2[0-3]):[0-5]\d\b/i);
+  }
+  if (/\byesterday\b/.test(low)) {
+    due = addDays(-1);
+    cut(/\byesterday\b/i);
+  } else if (/\b(today|tonight)\b/.test(low)) {
     due = addDays(0);
     cut(/\b(today|tonight)\b/i);
-  } else if (/\b(tom+or+ow|tmrw|tmr)\b/.test(low)) {
+  } else if (/\btomorrow\b/.test(low)) {
     due = addDays(1);
-    cut(/\b(tom+or+ow|tmrw|tmr)\b/i);
+    cut(/\btomorrow\b/i);
   } else if ((m = low.match(/\bin (\d+) days?\b/))) {
     due = addDays(+m[1]);
     cut(/\bin \d+ days?\b/i);
@@ -49,13 +132,13 @@ export function parseTask(raw: string): ParsedTask {
     cut(/\bnext week\b/i);
   } else {
     const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    const mm = low.match(/\b(?:on\s+|next\s+)?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
+    const mm = low.match(/\b(?:on\s+|next\s+|this\s+)?(sun|mon|tue|wed|thu|fri|sat)(?:day|sday|nesday|rsday|urday)\b/);
     if (mm) {
       const target = days.indexOf(mm[1]);
       let diff = (target - new Date().getDay() + 7) % 7;
       if (diff === 0) diff = 7;
       due = addDays(diff);
-      cut(new RegExp('\\b(on\\s+|next\\s+)?' + mm[1] + '[a-z]*\\b', 'i'));
+      cut(new RegExp('\\b(on\\s+|next\\s+|this\\s+)?' + mm[1] + '(day|sday|nesday|rsday|urday)\\b', 'i'));
     }
   }
   if (time && !due) {
@@ -95,7 +178,7 @@ const GROCERY_WORDS = new Set(
 );
 
 const NUMBER_WORDS: Record<string, number> = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, half: 0.5, quarter: 0.25,
 };
 
 const UNITS: Record<string, string> = {
@@ -103,8 +186,18 @@ const UNITS: Record<string, string> = {
   g: 'g', gm: 'g', gram: 'g', grams: 'g',
   l: 'L', litre: 'L', litres: 'L', liter: 'L', liters: 'L',
   ml: 'ml', pack: 'pack', packs: 'pack', packet: 'pack', packets: 'pack',
-  dozen: 'dozen', pcs: 'pcs', pc: 'pcs',
+  dozen: 'dozen', doz: 'dozen', dz: 'dozen', pcs: 'pcs', pc: 'pcs', piece: 'pcs', pieces: 'pcs', nos: 'pcs',
+  ltr: 'L', ltrs: 'L', lt: 'L', lit: 'L', pkt: 'pack', pkts: 'pack', gms: 'g', grm: 'g', grms: 'g', kgm: 'kg',
 };
+
+const UNIT_WORDS = Object.keys(UNITS).filter((k) => k.length >= 5);
+const GROCERY_LIST = Array.from(GROCERY_WORDS);
+
+/** Fix a misspelled grocery word ("tomatto" to "tomato"); unknown words stay as typed. */
+function fixGroceryWord(w: string): string {
+  if (GROCERY_WORDS.has(w) || GROCERY_WORDS.has(w.replace(/(es|s)$/, ''))) return w;
+  return closest(w, GROCERY_LIST) ?? w;
+}
 
 const TASK_VERBS = 'call pay book send meet email renew visit submit pick remind attend finish clean fix write plan'.split(' ');
 
@@ -121,14 +214,14 @@ export interface ParsedGrocery {
 
 export function parseGrocery(part: string): ParsedGrocery | null {
   let s = part.toLowerCase().trim();
-  s = s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|half)\b/g, (w) => String(NUMBER_WORDS[w]));
+  s = s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)\b/g, (w) => String(NUMBER_WORDS[w]));
   s = s.replace(/\b(please|add|buy|get|bring|need|some|of|the|a|an)\b/g, ' ');
   let qty: number | null = null;
   let unit = '';
   const m = s.match(/(\d+(?:\.\d+)?)\s*([a-z]+)?/);
   if (m) {
     qty = +m[1];
-    const u = m[2] ? UNITS[m[2]] : undefined;
+    const u = m[2] ? (UNITS[m[2]] ?? UNITS[closest(m[2], UNIT_WORDS) ?? '']) : undefined;
     if (u) {
       unit = u;
       s = s.replace(m[0], ' ');
@@ -136,7 +229,14 @@ export function parseGrocery(part: string): ParsedGrocery | null {
       s = s.replace(m[1], ' ');
     }
   }
-  const name = cap(s.replace(/\s+/g, ' ').trim());
+  const name = cap(
+    s
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .map(fixGroceryWord)
+      .join(' '),
+  );
   return name ? { name, qty, unit } : null;
 }
 
